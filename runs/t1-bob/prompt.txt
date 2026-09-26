@@ -1,0 +1,13 @@
+In the repository at `baselines/aqua-signal` (your current workspace), the modules `aquasignal/fetch.py` and `aquasignal/__main__.py` have real coverage gaps. The existing tests cover `parse_time_series`, `fetch_site`, `cache_path`, and `load_cached`, but the following are untested:
+
+1. `fetch.dv_url` — URL construction for the USGS NWIS daily-values endpoint.
+2. `fetch.FetchSession.get_json` — retry/backoff behavior on transient failures (mock `urllib.request.urlopen`; do not sleep in tests).
+3. `fetch.fetch_all` — offline cache mode (`refresh=False`) and the stale-cache fallback when a live fetch raises `FetchError`.
+4. `__main__.main` / `cmd_build` — the offline `build` CLI path end-to-end: read cached site JSON from `data/`, write the dashboard HTML. Use the repo's checked-in cache and redirect the output directory to a temp path (patch `aquasignal.__main__.OUT_DIR`) so the test leaves the tree clean.
+
+Write tests that close these gaps. Rules:
+
+- **Tests only.** Do not modify anything under `aquasignal/`. If a test exposes a genuine bug in the source, do NOT fix it — record it in the run notes and mark the test xfail with a reason.
+- **No network.** All tests must pass with the network disabled. Follow the existing `FakeSession` pattern in `tests/test_fetch.py`.
+- Put the new tests in a NEW file `tests/test_pipeline.py` (do not edit existing test files).
+- The full suite (`python -m pytest`) must be green when you are done.

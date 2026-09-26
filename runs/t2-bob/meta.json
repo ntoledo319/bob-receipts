@@ -1,0 +1,24 @@
+{
+  "task": "t2-deprecation-migration: PEP 585/604 typing migration in mcp-agent-failover-demo",
+  "task_card": "task-cards/t2-deprecation-migration-mcp-failover.md",
+  "mode": "bob",
+  "repo": "/workspace/bob-eval/lanes/ibm-bob/baselines/mcp-agent-failover-demo",
+  "recorded": "2026-09-26",
+  "bob": {
+    "task_id": "371b857f5bcee99dae47e3955c4f6c76",
+    "cost_bobcoins": 0.176,
+    "bob_reported_duration": "30.0s",
+    "assistant_messages": 3,
+    "tool_calls": 5,
+    "cli": "bob run --accept-license --trust --disable-mcp -w . --max-turns 60 --max-cost 8",
+    "prompt_file": "runs/t2-bob/prompt.txt (task-card statement verbatim, repo path reworded to 'your current workspace')",
+    "full_log": "runs/t2-bob/bob-run.log"
+  },
+  "human_audit": {
+    "diff_review": "PASS - line-by-line: purely mechanical. failover.py: 9 alias migrations + import pruned to (Any, Awaitable, Callable, Sequence, Type). fakes.py: 3 migrations incl. runtime alias ScriptStep = tuple[Any, ...] + import pruned to (Any, Sequence, Type). No reformatting, no reordering, no logic edits. +12/-12 lines, well under the ~60-line tripwire.",
+    "grep_check_named_files": "PASS - no List[/Optional[/Tuple[ remains in failover.py or fakes.py; typing imports no longer import those names",
+    "grep_check_package_wide": "PARTIAL - failover_swarm/swarm.py (NOT enumerated in the task statement) still uses Optional[str], Optional[List[str]], List[AugmentedLLM] and imports List/Optional. Task-card scoping gap: statement enumerates only failover.py and fakes.py; acceptance grep #4 spans the whole package. Bob followed the statement literally. Recorded as a card defect, not a Bob defect.",
+    "constraints": "PASS - touched files = {failover.py, fakes.py} subset of failover_swarm/*.py; tests/, scripts/, pytest.ini, requirements.txt untouched; no new test files; no docs changed; suite 27/27 green in repo venv before AND after; tests_added == 0 as required"
+  },
+  "notes": "One primary Bob run, no re-run (harness verdict PASS). Bob self-reports 30.0s; harness-timed window 60.2s (includes CLI startup/license overhead). Cost 0.176 Bobcoins - remarkably cheap for a correct mechanical migration. Honesty note: the run surfaced a real spec defect (task statement vs acceptance grep disagree on swarm.py) - exactly the kind of drift the Receipts harness exists to catch. Verdict PASS per harness logic; card criterion 4 recorded as PARTIAL with root cause on the card, not the agent."
+}

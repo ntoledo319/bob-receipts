@@ -1,0 +1,334 @@
+diff --git a/README.md b/README.md
+index b5eebd3..aef80c9 100644
+--- a/README.md
++++ b/README.md
+@@ -148,9 +148,9 @@ fallback), CSV/webhook sinks, and LLM response parsing.
+ - Turn-based intake: the agent acts on `end_of_turn` transcripts and requests
+   the formatted turn via `StreamingSessionParameters(format_turns=True)`,
+   exactly as the quickstart prescribes.
+-- 50 ms PCM16 mono chunks per the audio requirements; voice-agent settings
+-  follow the docs' recommendation to consume unformatted turns for low
+-  latency.
++- 50 ms PCM16 mono chunks per the audio requirements; the session opens with
++  `format_turns=True` so every end-of-turn transcript already carries
++  punctuation and inverse text normalisation — no second round-trip needed.
+ - Verified 2026-09-24 against the live docs
+   (<https://www.assemblyai.com/docs/speech-to-text/universal-streaming>) and
+   the installed SDK. Note: the docs' `aai.extras.MicrophoneStream` helper no
+diff --git a/docs-drift-findings.md b/docs-drift-findings.md
+new file mode 100644
+index 0000000..f2e6154
+--- /dev/null
++++ b/docs-drift-findings.md
+@@ -0,0 +1,182 @@
++# Docs-Drift Audit Findings
++
++Audit run against repository HEAD (2026-09-24 baseline).
++Each claim is marked **VERIFIED** (docs match code) or **DRIFTED** (docs diverge from code).
++
++---
++
++## 1. README "Testing" section — claimed test count "69 tests"
++
++**Claim (README line 136):**
++> `pytest            # 69 tests, all non-network parts`
++
++**Evidence:**
++```
++$ python3 -m pytest --co -q
++...
++69 tests collected in 0.07s
++```
++Full run: `69 passed in 0.27s`.
++
++**Status: VERIFIED**
++
++---
++
++## 2. README Quickstart — CLI invocations
++
++Each invocation was cross-checked against argparse definitions in `main.py`
++and the script entrypoints.
++
++| Documented command | Source | Status |
++|----|----|----|
++| `python demo.py` | `demo.py` exists, `if __name__ == "__main__": main()` | VERIFIED |
++| `python main.py --text` | argparse: `--text` action=store_true | VERIFIED |
++| `python main.py --no-tts` | argparse: `--no-tts` action=store_true | VERIFIED |
++| `python live_demo.py call.pcm` | `live_demo.py` reads `sys.argv[1]` as PCM path | VERIFIED |
++| `--business` flag | argparse: `--business` default=business.json | VERIFIED |
++| `--csv` flag | argparse: `--csv` default="leads.csv" | VERIFIED |
++| `--webhook` flag | argparse: `--webhook` default=env INTAKE_WEBHOOK_URL | VERIFIED |
++
++**Status: VERIFIED** (all flags and invocations match)
++
++---
++
++## 3. README Google Sheet Apps Script row order
++
++**Claim (README lines 113–117):**
++```javascript
++d.captured_at, d.business, d.name, d.phone,
++d.service, d.date, d.time, d.address, d.notes
++```
++
++**Evidence — `CSV_HEADER` in `src/frontdesk/intake.py` lines 66–76:**
++```python
++CSV_HEADER = (
++    "captured_at", "business", "name", "phone",
++    "service", "date", "time", "address", "notes",
++)
++```
++
++**Evidence — `WebhookSink.build_payload` in `src/frontdesk/sink.py` lines 49–59:**
++```python
++return {
++    "captured_at": ..., "business": ..., "name": ..., "phone": ...,
++    "service": ..., "date": ..., "time": ..., "address": ..., "notes": ...,
++}
++```
++
++Both match the documented order exactly.
++
++**Status: VERIFIED**
++
++---
++
++## 4. README demo output paths
++
++| Documented path | Written by | Code reference | Status |
++|---|---|---|---|
++| `demo-output/leads.csv` | `demo.py` | `CsvSink(out_dir / "leads.csv")` where `out_dir = …/demo-output` | VERIFIED |
++| `demo-output/live-leads.csv` | `live_demo.py` | `CsvSink(OUT_DIR / "live-leads.csv")` | VERIFIED |
++| `demo-output/live-transcript.txt` | `live_demo.py` | `(OUT_DIR / "live-transcript.txt").write_text(…)` | VERIFIED |
++| `demo-output/live-log.json` | `live_demo.py` | `(OUT_DIR / "live-log.json").write_text(…)` | VERIFIED |
++
++**Status: VERIFIED**
++
++---
++
++## 5. README AssemblyAI SDK class/method names
++
++**Claim (README lines 145–153):**
++> Universal-Streaming v3 SDK (`assemblyai` 1.5.5): `StreamingClient`,
++> `StreamingEvents.Turn`, `StreamingParameters(sample_rate=16000, format_turns=True)`
++
++**Evidence — `src/frontdesk/stt.py` lines 91–101:**
++```python
++from assemblyai.streaming.v3 import (
++    StreamingClient, StreamingClientOptions, StreamingError,
++    StreamingEvents, StreamingParameters, StreamingSessionParameters,
++    TerminationEvent, TurnEvent, BeginEvent,
++)
++```
++
++- `StreamingClient` — imported and used ✅
++- `StreamingEvents.Turn` — `client.on(StreamingEvents.Turn, on_turn)` line 133 ✅
++- `StreamingParameters(sample_rate=16000, format_turns=True)` — line 136–139 ✅
++
++**Sub-claim (README lines 148–150):**
++> "the agent … requests the formatted turn via `StreamingSessionParameters(format_turns=True)`"
++
++Code at stt.py line 111: `self_client.set_params(StreamingSessionParameters(format_turns=True))`
++— but only if `not event.turn_is_formatted`. Since the session already opens with
++`format_turns=True`, this branch is a defensive fallback that normally never fires.
++The claim is technically accurate but overstates its role.  **No documentation repair needed.**
++
++**Sub-claim (README lines 151–153) — DRIFTED:**
++> "voice-agent settings follow the docs' recommendation to **consume unformatted turns
++> for low latency**."
++
++The code **does not** consume unformatted turns. `StreamingParameters(format_turns=True)`
++is passed at connect time (stt.py line 136–139), so every turn arrives pre-formatted
++with punctuation and inverse text normalisation. The "unformatted turns / low latency"
++note describes an alternative strategy the docs mention but that this code does **not** use.
++
++**Status: DRIFTED** — Repair applied: the misleading "unformatted turns" sentence has been
++replaced with an accurate description of the connect-time `format_turns=True` approach.
++
++---
++
++## 6. Module docstrings — behavioral claims
++
++### 6a. `dialogue.py` — "LLM results fill gaps only; deterministic parsing wins ties"
++
++This is a code comment at `dialogue.py` line 105, not a docstring claim.
++The module docstring itself only describes pluggability, not the merge strategy.
++The code uses `dict.setdefault`, which by definition lets the existing (deterministic)
++value win and fills only absent keys from the LLM result — confirming the comment.
++
++**Status: VERIFIED**
++
++### 6b. `dialogue.py` — slot order (name → phone → service → date/time → confirm)
++
++`State` enum order: `NAME, PHONE, SERVICE, DATETIME, CONFIRM, DONE`.
++`_advance()` walks them in that order.  README architecture diagram and module text
++both document `name → phone → service → date/time → confirm`.
++
++**Status: VERIFIED**
++
++### 6c. `live_demo.py` — "Yield 50 ms PCM16 chunks" vs `CHUNK_BYTES`
++
++`file_chunks` docstring: "Yield 50 ms PCM16 chunks in real time".
++
++`CHUNK_BYTES = SAMPLE_RATE * 2 * CHUNK_MS // 1000`
++= `16000 * 2 * 50 // 1000` = **1600 bytes**
++
++Verification: 1600 bytes ÷ 2 bytes/sample ÷ 16 000 samples/s = **0.050 s = 50 ms** ✅
++
++**Status: VERIFIED**
++
++---
++
++## Summary
++
++| # | Claim | Status | Repair |
++|---|---|---|---|
++| 1 | README "69 tests" | VERIFIED | — |
++| 2 | Quickstart CLI flags | VERIFIED | — |
++| 3 | Apps Script column order | VERIFIED | — |
++| 4 | Demo output paths | VERIFIED | — |
++| 5a | AssemblyAI SDK class names | VERIFIED | — |
++| 5b | "unformatted turns for low latency" | **DRIFTED** | README corrected |
++| 6a | LLM fills gaps / parser wins ties | VERIFIED | — |
++| 6b | Slot order | VERIFIED | — |
++| 6c | 50 ms PCM16 chunks | VERIFIED | — |
++
++**Total drifts found and repaired: 1**
++
++---
++
++## Code Findings (not fixed — logged only)
++
++No genuine bugs were discovered during this audit. The `format_turns=True`
++connect-time parameter (claim 5b) represents intentional design; the README
++description was wrong, not the code.
+diff --git a/tests/test_docs_lock.py b/tests/test_docs_lock.py
+new file mode 100644
+index 0000000..2a06657
+--- /dev/null
++++ b/tests/test_docs_lock.py
+@@ -0,0 +1,123 @@
++"""Docs-lock regression tests.
++
++Prevent the most important docs/code drifts from recurring:
++
++1. CSV_HEADER order must match the column order in the README's Apps Script
++   snippet (parsed directly from the README file — no hard-coded expected list).
++2. The README's stated test count must equal the number of tests `pytest`
++   collects (excluding this file's own tests so the count stays stable).
++
++Both tests are self-contained and offline: no network, no API keys.
++"""
++
++from __future__ import annotations
++
++import re
++import subprocess
++import sys
++from pathlib import Path
++
++REPO_ROOT = Path(__file__).parent.parent
++README = REPO_ROOT / "README.md"
++
++
++# ---------------------------------------------------------------------------
++# Helper: parse the Apps Script snippet from the README
++# ---------------------------------------------------------------------------
++
++def _readme_appscript_columns() -> tuple[str, ...]:
++    """Extract the column order from the Apps Script appendRow call in README.
++
++    Searches for the pattern::
++
++        d.captured_at, d.business, ...
++
++    inside the Apps Script code block and returns the field names in order.
++    """
++    text = README.read_text(encoding="utf-8")
++    # Find the JavaScript appendRow block (may span two lines)
++    m = re.search(
++        r"appendRow\(\s*\[(.*?)\]\s*\)",
++        text,
++        re.DOTALL,
++    )
++    assert m, "Could not find appendRow([...]) in README Apps Script snippet"
++    raw = m.group(1)
++    # Each entry looks like: d.field_name  (possibly with a trailing comma)
++    names = re.findall(r"d\.([a-z_]+)", raw)
++    assert names, "No d.<field> tokens found inside appendRow([...])"
++    return tuple(names)
++
++
++# ---------------------------------------------------------------------------
++# Test 1: CSV_HEADER matches the Apps Script column order in the README
++# ---------------------------------------------------------------------------
++
++def test_csv_header_matches_readme_appscript_columns():
++    """CSV_HEADER in intake.py must match the appendRow column order in README.
++
++    This prevents silent drift between the persistence layer and the
++    documented Google Sheet integration.
++    """
++    from frontdesk.intake import CSV_HEADER  # type: ignore[import]
++
++    readme_cols = _readme_appscript_columns()
++    assert tuple(CSV_HEADER) == readme_cols, (
++        f"CSV_HEADER {tuple(CSV_HEADER)} does not match README appendRow "
++        f"column order {readme_cols}.\n"
++        "Fix either intake.py:CSV_HEADER or the README Apps Script snippet."
++    )
++
++
++# ---------------------------------------------------------------------------
++# Test 2: README stated test count matches live pytest --collect-only count
++# ---------------------------------------------------------------------------
++
++def _readme_stated_test_count() -> int:
++    """Parse the test count from the README Testing section."""
++    text = README.read_text(encoding="utf-8")
++    m = re.search(r"pytest\s+#\s+(\d+)\s+tests", text)
++    assert m, (
++        "Could not find 'pytest  # <N> tests' in README Testing section. "
++        "If the format changed, update this parser."
++    )
++    return int(m.group(1))
++
++
++def _live_pytest_collect_count() -> int:
++    """Run `pytest --collect-only -q` and return the collected test count.
++
++    Excludes this file (test_docs_lock.py) from the count because the
++    README's stated number predates the lock tests.
++    """
++    result = subprocess.run(
++        [
++            sys.executable, "-m", "pytest",
++            "--collect-only", "-q",
++            "--ignore", str(Path(__file__)),
++        ],
++        capture_output=True,
++        text=True,
++        cwd=str(REPO_ROOT),
++    )
++    # Last line of -q output is e.g. "69 tests collected in 0.07s"
++    # or "no tests ran" when nothing collected.
++    output = (result.stdout + result.stderr).strip()
++    m = re.search(r"(\d+)\s+test[s]?\s+collected", output)
++    assert m, f"Could not parse collected count from pytest output:\n{output}"
++    return int(m.group(1))
++
++
++def test_readme_test_count_matches_collected():
++    """README's '# N tests' comment must equal `pytest --collect-only` count.
++
++    When you add or remove tests, update the README Testing section comment
++    (and the AI assistance disclosure) to match.
++    """
++    stated = _readme_stated_test_count()
++    collected = _live_pytest_collect_count()
++    assert stated == collected, (
++        f"README claims {stated} tests but pytest collects {collected} "
++        "(excluding test_docs_lock.py).\n"
++        "Update 'pytest  # N tests' in README.md to match the real count."
++    )

@@ -1,0 +1,13 @@
+{
+  "repo": "/workspace/bob-eval/lanes/ibm-bob/baselines/aqua-signal",
+  "python": "/workspace/bob-eval/lanes/ibm-bob/../../.venv/bin/python",
+  "captured_at": "2026-09-25T23:54:45+00:00",
+  "returncode": 0,
+  "collected": 43,
+  "passed": 43,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "pass_rate": 1.0,
+  "suite_seconds": 0.24
+}

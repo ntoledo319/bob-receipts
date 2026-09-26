@@ -1,0 +1,105 @@
+diff --git a/failover_swarm/failover.py b/failover_swarm/failover.py
+index b497257..55c76e8 100644
+--- a/failover_swarm/failover.py
++++ b/failover_swarm/failover.py
+@@ -13,7 +13,7 @@ from __future__ import annotations
+ import asyncio
+ import logging
+ import time
+-from typing import Any, Awaitable, Callable, List, Optional, Sequence, Type
++from typing import Any, Awaitable, Callable, Sequence, Type
+ 
+ from mcp_agent.workflows.llm.augmented_llm import (
+     AugmentedLLM,
+@@ -53,7 +53,7 @@ class FailoverAugmentedLLM(AugmentedLLM[str, str]):
+     def __init__(
+         self,
+         providers: Sequence[AugmentedLLM] | None = None,
+-        policy: Optional[FailoverPolicy] = None,
++        policy: FailoverPolicy | None = None,
+         **kwargs,
+     ):
+         super().__init__(**kwargs)
+@@ -61,20 +61,20 @@ class FailoverAugmentedLLM(AugmentedLLM[str, str]):
+             raise ValueError(
+                 "FailoverAugmentedLLM requires at least one provider LLM"
+             )
+-        self.providers: List[AugmentedLLM] = list(providers)
++        self.providers: list[AugmentedLLM] = list(providers)
+         self.policy = policy or FailoverPolicy()
+         self.provider = "failover"
+         # Full history of every attempt ever made through this instance.
+-        self.attempt_log: List[AttemptRecord] = []
++        self.attempt_log: list[AttemptRecord] = []
+         # Attempts from the most recent call only.
+-        self.last_attempts: List[AttemptRecord] = []
++        self.last_attempts: list[AttemptRecord] = []
+ 
+     async def _run_with_failover(
+         self,
+         operation: str,
+         call: Callable[[AugmentedLLM], Awaitable[Any]],
+     ) -> Any:
+-        attempts: List[AttemptRecord] = []
++        attempts: list[AttemptRecord] = []
+         per_provider = max(1, self.policy.max_attempts_per_provider)
+ 
+         for provider in self.providers:
+@@ -141,7 +141,7 @@ class FailoverAugmentedLLM(AugmentedLLM[str, str]):
+         self._record(attempts)
+         raise FailoverExhaustedError(attempts)
+ 
+-    def _record(self, attempts: List[AttemptRecord]) -> None:
++    def _record(self, attempts: list[AttemptRecord]) -> None:
+         self.last_attempts = list(attempts)
+         self.attempt_log.extend(attempts)
+ 
+@@ -149,7 +149,7 @@ class FailoverAugmentedLLM(AugmentedLLM[str, str]):
+         self,
+         message: MessageTypes,
+         request_params: RequestParams | None = None,
+-    ) -> List[str]:
++    ) -> list[str]:
+         """Generate via the failover chain; returns the final text in a list."""
+         text = await self.generate_str(message, request_params=request_params)
+         return [text]
+diff --git a/failover_swarm/fakes.py b/failover_swarm/fakes.py
+index dd9b21b..f8052bf 100644
+--- a/failover_swarm/fakes.py
++++ b/failover_swarm/fakes.py
+@@ -9,7 +9,7 @@ deterministically — no API keys, no network.
+ from __future__ import annotations
+ 
+ import asyncio
+-from typing import Any, List, Sequence, Tuple, Type
++from typing import Any, Sequence, Type
+ 
+ from mcp_agent.workflows.llm.augmented_llm import (
+     AugmentedLLM,
+@@ -22,7 +22,7 @@ from mcp_agent.workflows.llm.augmented_llm import (
+ #   ("ok", "response text")        -> return the text
+ #   ("raise", SomeException(...))  -> raise the exception
+ #   ("sleep", seconds)             -> sleep, then return "slow reply"
+-ScriptStep = Tuple[Any, ...]
++ScriptStep = tuple[Any, ...]
+ 
+ 
+ class ScriptedLLM(AugmentedLLM[str, str]):
+@@ -36,7 +36,7 @@ class ScriptedLLM(AugmentedLLM[str, str]):
+     ):
+         super().__init__(**kwargs)
+         self.provider = "scripted"
+-        self._script: List[ScriptStep] = list(script)
++        self._script: list[ScriptStep] = list(script)
+         self._default_response = default_response
+         self.calls: int = 0
+ 
+@@ -59,7 +59,7 @@ class ScriptedLLM(AugmentedLLM[str, str]):
+         self,
+         message: MessageTypes,
+         request_params: RequestParams | None = None,
+-    ) -> List[str]:
++    ) -> list[str]:
+         return [await self._next()]
+ 
+     async def generate_str(

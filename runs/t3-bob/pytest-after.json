@@ -1,0 +1,13 @@
+{
+  "repo": "/workspace/bob-eval/lanes/ibm-bob/baselines/frontdesk-voice-agent",
+  "python": "/workspace/bob-eval/lanes/ibm-bob/../../.venv/bin/python",
+  "captured_at": "2026-09-26T00:13:26+00:00",
+  "returncode": 0,
+  "collected": 71,
+  "passed": 71,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "pass_rate": 1.0,
+  "suite_seconds": 0.78
+}

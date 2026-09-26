@@ -1,0 +1,297 @@
+diff --git a/tests/test_pipeline.py b/tests/test_pipeline.py
+new file mode 100644
+index 0000000..689d1c7
+--- /dev/null
++++ b/tests/test_pipeline.py
+@@ -0,0 +1,291 @@
++"""Tests for the previously-untested pipeline surface: dv_url, FetchSession
++retry/backoff, fetch_all cache modes, and the offline CLI build path.
++
++All offline: HTTP is stubbed, sleeps are patched out, and the CLI build
++redirects its output directory to a temp path.
++"""
++
++from __future__ import annotations
++
++import io
++import json
++import tempfile
++import unittest
++import urllib.error
++import urllib.request
++from contextlib import redirect_stdout
++from datetime import date
++from pathlib import Path
++from unittest import mock
++
++import aquasignal.__main__ as _main
++from aquasignal.fetch import (
++    FetchError,
++    FetchSession,
++    cache_path,
++    dv_url,
++    fetch_all,
++)
++from aquasignal.sites import SITES
++
++# ---------------------------------------------------------------------------
++# Data fixtures
++# ---------------------------------------------------------------------------
++
++DATA_DIR = Path(__file__).resolve().parent.parent / "data"
++
++
++def _first_cached_site() -> dict:
++    """Return the first SITE entry that has a cached JSON file in data/."""
++    for site in SITES:
++        p = DATA_DIR / f"{site['id']}.json"
++        if p.exists():
++            return site
++    raise RuntimeError("No cached site found in data/")
++
++
++# ---------------------------------------------------------------------------
++# 1. dv_url — URL construction
++# ---------------------------------------------------------------------------
++
++
++class DvUrlTests(unittest.TestCase):
++    def test_url_contains_all_query_parts(self):
++        url = dv_url(
++            "01474500",
++            ["00010", "00300"],
++            date(2026, 3, 1),
++            date(2026, 9, 1),
++        )
++        self.assertTrue(url.startswith("https://waterservices.usgs.gov/nwis/dv/"))
++        self.assertIn("format=json", url)
++        self.assertIn("sites=01474500", url)
++        self.assertIn("parameterCd=00010,00300", url)
++        self.assertIn("startDT=2026-03-01", url)
++        self.assertIn("endDT=2026-09-01", url)
++        self.assertIn("siteStatus=active", url)
++
++
++# ---------------------------------------------------------------------------
++# 2. FetchSession.get_json — retry/backoff (no sleeping)
++# ---------------------------------------------------------------------------
++
++
++class _FakeResponse:
++    """Minimal file-like object urlopen can return."""
++
++    def __init__(self, payload: dict):
++        self._data = json.dumps(payload).encode("utf-8")
++
++    def read(self):
++        return self._data
++
++    def __enter__(self):
++        return self
++
++    def __exit__(self, *_):
++        pass
++
++
++class GetJsonRetryTests(unittest.TestCase):
++    def setUp(self):
++        # Patch time.sleep so retry tests finish instantly.
++        patcher = mock.patch("aquasignal.fetch.time.sleep")
++        self.mock_sleep = patcher.start()
++        self.addCleanup(patcher.stop)
++
++    def test_retries_then_succeeds(self):
++        """Two URLErrors then a good response — get_json should succeed."""
++        good_payload = {"value": {}}
++        responses = [
++            urllib.error.URLError("transient"),
++            urllib.error.URLError("transient"),
++            _FakeResponse(good_payload),
++        ]
++        call_iter = iter(responses)
++
++        def fake_urlopen(req, timeout=None):
++            r = next(call_iter)
++            if isinstance(r, Exception):
++                raise r
++            return r
++
++        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
++            session = FetchSession(retries=3, backoff=0.0)
++            result = session.get_json("http://example.com/")
++
++        self.assertEqual(result, good_payload)
++        # sleep should have been called twice (after each failing attempt)
++        self.assertEqual(self.mock_sleep.call_count, 2)
++
++    def test_raises_fetch_error_after_exhausting_retries(self):
++        """All attempts fail — must raise FetchError."""
++        with mock.patch(
++            "urllib.request.urlopen",
++            side_effect=urllib.error.URLError("always fails"),
++        ):
++            session = FetchSession(retries=3, backoff=0.0)
++            with self.assertRaises(FetchError):
++                session.get_json("http://example.com/")
++
++    def test_sends_user_agent_header(self):
++        """get_json must attach the User-Agent header to every request."""
++        seen_headers: list[dict] = []
++
++        def capturing_urlopen(req, timeout=None):
++            seen_headers.append(dict(req.headers))
++            return _FakeResponse({"value": {}})
++
++        with mock.patch("urllib.request.urlopen", side_effect=capturing_urlopen):
++            session = FetchSession(retries=1, backoff=0.0)
++            session.get_json("http://example.com/")
++
++        self.assertTrue(seen_headers, "urlopen was never called")
++        header_keys = {k.lower() for k in seen_headers[0]}
++        self.assertIn("user-agent", header_keys)
++
++
++# ---------------------------------------------------------------------------
++# 3. fetch_all — offline mode and stale-cache fallback
++# ---------------------------------------------------------------------------
++
++
++class FetchAllTests(unittest.TestCase):
++    def _make_cache(self, tmp: Path, site_id: str, payload: dict) -> None:
++        cache_path(tmp, site_id).write_text(json.dumps(payload))
++
++    def test_refresh_false_reads_cache_only(self):
++        """With refresh=False, a cached site is returned without touching network."""
++
++        class _BombSession(FetchSession):
++            def get_json(self, url):  # noqa: ANN201
++                raise AssertionError("network call made for cached site in offline mode")
++
++        with tempfile.TemporaryDirectory() as tmp:
++            tmp = Path(tmp)
++            site = SITES[0]
++            payload = {"site_id": site["id"], "series": {"00300": [["2026-01-01", 8.0]]}}
++            self._make_cache(tmp, site["id"], payload)
++
++            # Restrict SITES to just this one site so no uncached site triggers
++            # the network fallback that fetch_all intentionally allows.
++            with mock.patch("aquasignal.fetch.SITES", [site]):
++                results = fetch_all(tmp, refresh=False, session=_BombSession())
++
++        self.assertIn(site["id"], results)
++        self.assertEqual(results[site["id"]], payload)
++
++    def test_refresh_true_writes_fresh_cache(self):
++        """With refresh=True, a successful live fetch is written to the cache."""
++        site = SITES[0]
++        fresh_payload = {
++            "site_id": site["id"],
++            "fetched_at": "2026-09-01T00:00:00Z",
++            "start": "2026-03-01",
++            "end": "2026-09-01",
++            "series": {"00300": [["2026-09-01", 9.2]]},
++        }
++
++        # Minimal NWIS-shaped payload parse_time_series can process.
++        nwis_payload = {
++            "value": {
++                "timeSeries": [
++                    {
++                        "sourceInfo": {"siteCode": [{"value": site["id"]}]},
++                        "variable": {
++                            "variableCode": [{"value": "00300"}],
++                            "options": {
++                                "option": [{"name": "Statistic", "optionCode": "00003"}]
++                            },
++                        },
++                        "values": [
++                            {
++                                "value": [
++                                    {"dateTime": "2026-09-01T00:00:00.000", "value": "9.2"}
++                                ]
++                            }
++                        ],
++                    }
++                ]
++            }
++        }
++
++        class _FixedSession(FetchSession):
++            def get_json(self, url):
++                return nwis_payload
++
++        with tempfile.TemporaryDirectory() as tmp:
++            tmp = Path(tmp)
++            # Patch SITES so only the one site we control is iterated.
++            with mock.patch("aquasignal.fetch.SITES", [site]):
++                results = fetch_all(tmp, refresh=True, session=_FixedSession())
++            cached = json.loads(cache_path(tmp, site["id"]).read_text())
++
++        self.assertIn(site["id"], results)
++        self.assertIn("00300", cached["series"])
++
++    def test_refresh_true_falls_back_to_stale_cache(self):
++        """Live fetch raises FetchError → fall back to stale cache, no exception."""
++        site = SITES[0]
++        stale_payload = {
++            "site_id": site["id"],
++            "series": {"00300": [["2025-01-01", 7.5]]},
++        }
++
++        class _FailSession(FetchSession):
++            def get_json(self, url):
++                raise FetchError("simulated network error")
++
++        with tempfile.TemporaryDirectory() as tmp:
++            tmp = Path(tmp)
++            self._make_cache(tmp, site["id"], stale_payload)
++            with mock.patch("aquasignal.fetch.SITES", [site]):
++                with mock.patch("aquasignal.fetch.time.sleep"):
++                    results = fetch_all(tmp, refresh=True, session=_FailSession())
++
++        self.assertIn(site["id"], results)
++        self.assertEqual(results[site["id"]], stale_payload)
++
++
++# ---------------------------------------------------------------------------
++# 4. __main__.main / cmd_build — offline build CLI path
++# ---------------------------------------------------------------------------
++
++
++class CliBuildTests(unittest.TestCase):
++    def test_build_offline_from_checked_in_cache(self):
++        """python -m aquasignal build reads data/ and writes index.html."""
++        with tempfile.TemporaryDirectory() as out_tmp:
++            out_path = Path(out_tmp)
++            buf = io.StringIO()
++            with mock.patch.object(_main, "OUT_DIR", out_path):
++                with redirect_stdout(buf):
++                    rc = _main.main(["build"])
++            self.assertEqual(rc, 0)
++            html_file = out_path / "index.html"
++            self.assertTrue(html_file.exists(), "index.html was not written")
++            html = html_file.read_text()
++            self.assertIn("<html", html.lower())
++            # At least one known site name should appear.
++            self.assertTrue(
++                any(site["name"] in html for site in SITES),
++                "No site name found in rendered HTML",
++            )
++
++    def test_fetch_offline_uses_cache(self):
++        """python -m aquasignal fetch --offline reads from data/ without network."""
++        buf = io.StringIO()
++        with mock.patch.object(_main, "OUT_DIR", Path(tempfile.mkdtemp())):
++            with redirect_stdout(buf):
++                rc = _main.main(["fetch", "--offline"])
++        self.assertEqual(rc, 0)
++        output = buf.getvalue()
++        # At least one site ID should appear in the printed summary.
++        self.assertTrue(
++            any(site["id"] in output for site in SITES),
++            "No site ID appeared in fetch --offline output",
++        )
++
++
++if __name__ == "__main__":
++    unittest.main()

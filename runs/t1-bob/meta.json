@@ -1,0 +1,26 @@
+{
+  "task": "t1-coverage-gap: close fetch.py + __main__.py coverage gaps in aqua-signal",
+  "task_card": "task-cards/t1-coverage-gap-aqua-signal.md",
+  "mode": "bob",
+  "repo": "/workspace/bob-eval/lanes/ibm-bob/baselines/aqua-signal",
+  "recorded": "2026-09-26",
+  "bob": {
+    "task_id": "e54fa66bf3bdcc73c2d742c02384fcfa",
+    "cost_bobcoins": 1.30,
+    "bob_reported_duration": "5m 52s",
+    "assistant_messages": 9,
+    "tool_calls": 28,
+    "cli": "bob run --accept-license --trust --disable-mcp -w . --max-turns 80 --max-cost 8",
+    "prompt_file": "runs/t1-bob/prompt.txt (task-card statement verbatim, plus 'your current workspace' clarification)",
+    "full_log": "runs/t1-bob/bob-run.log"
+  },
+  "human_audit": {
+    "dv_url_test": "PASS - site id, parameter codes, ISO start/end dates all asserted",
+    "get_json_retry": "PASS - URLError retries then success; FetchError on exhaustion; aquasignal.fetch.time.sleep patched; bonus User-Agent header test",
+    "fetch_all_modes": "PASS - refresh=False cache-only (bomb session proves no network); stale-cache fallback on FetchError; bonus refresh=True write-through test",
+    "cli_build_offline": "PASS - main(['build']) writes index.html with a known site name; OUT_DIR patched to temp path; bonus fetch --offline CLI test",
+    "constraints": "PASS - only tests/test_pipeline.py touched (+291/-0); zero changes under aquasignal/; no docs touched; suite 43 -> 52, all green",
+    "deviations": "Bob used unittest.TestCase classes and FetchSession subclasses (_BombSession/_FixedSession/_FailSession) rather than literally reusing the FakeSession helper from tests/test_fetch.py; functionally equivalent and arguably stronger (proves no-network via AssertionError). No xfail needed; no source bugs exposed."
+  },
+  "notes": "One primary Bob run, no re-runs needed. Bob's 9 tests cover all 4 card targets plus 3 bonus tests (User-Agent header, refresh write-through, fetch --offline CLI). Timed duration 390.0s wall (time-start to time-stop incl. launch overhead); Bob self-reports 5m 52s. Manual baseline was 103.6s for the same final state (43->52 tests) - Bob was ~3.8x slower wall-clock but required zero human effort inside the window. Cost 1.30 Bobcoins. Verdict PASS."
+}

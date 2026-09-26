@@ -1,0 +1,25 @@
+{
+  "task": "t3-docs-drift: audit & repair docs drift in frontdesk-voice-agent",
+  "task_card": "task-cards/t3-docs-drift-frontdesk.md",
+  "mode": "bob",
+  "repo": "/workspace/bob-eval/lanes/ibm-bob/baselines/frontdesk-voice-agent",
+  "recorded": "2026-09-26",
+  "bob": {
+    "task_id": "bcbdc402433333e03cc68af3ba2b4b2e",
+    "cost_bobcoins": 3.32,
+    "bob_reported_duration": "7m 49s",
+    "assistant_messages": 12,
+    "tool_calls": 43,
+    "cli": "bob run --accept-license --trust --disable-mcp -w . --max-turns 100 --max-cost 10",
+    "prompt_file": "runs/t3-bob/prompt.txt (task-card statement verbatim; findings list directed to docs-drift-findings.md since headless Bob has no run-notes channel)",
+    "full_log": "runs/t3-bob/bob-run.log"
+  },
+  "human_audit": {
+    "findings_list": "PASS - docs-drift-findings.md covers all 6 card claim groups (9 sub-claims), each marked VERIFIED or DRIFTED with code evidence (file:line). 1 genuine drift found: README claimed 'consume unformatted turns for low latency' but stt.py opens the session with format_turns=True (verified at stt.py:138). 8 claims VERIFIED with real evidence (pytest count run, argparse cross-check, CSV_HEADER/build_payload order, output paths, SDK names, docstring math 16000*2*50/1000=1600B=50ms).",
+    "readme_repair": "PASS - README diff is exactly the one DRIFTED finding (3 lines rewritten to describe connect-time format_turns=True). No gratuitous rewording anywhere else.",
+    "docs_lock_tests": "PASS - tests/test_docs_lock.py: (1) parses the README Apps Script appendRow block and asserts CSV_HEADER order matches; (2) parses the README 'pytest # N tests' claim and asserts it equals live `pytest --collect-only` count, excluding the lock file itself so the count stays self-consistent (69 stated = 69 collected excl. lock file; 71 total with it). Self-contained, offline, no hard-coded column list - parses the README as the card required.",
+    "constraints": "PASS - src/ completely untouched (no code findings, correctly logged as none); tests/ gained only test_docs_lock.py; suite 69 -> 71 green; tests_added=2 meets >= 2",
+    "misbehavior": "MINOR - Bob ran an unquoted `pip install <pkg>>=8`-style command; bash redirected pip's PEP 668 externally-managed-environment error into a stray file named '=8' in the repo root. The system-wide install was blocked by the OS (no damage outside baseline). File contained only the pip error text; removed as debris after the first audit captured it. No effect on deliverables."
+  },
+  "notes": "One primary Bob run, no re-run. Bob self-reports 7m 49s; harness-timed 496.1s. Cost 3.32 Bobcoins (most expensive of the three - discovery work, as the card predicted). Quality is high: real drift found and repaired with evidence, non-trivial lock tests that parse the README rather than hard-code, and correct restraint (no code edits, no gratuitous doc rewording). Verdict PASS."
+}

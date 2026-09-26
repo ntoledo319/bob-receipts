@@ -1,0 +1,22 @@
+{
+  "repo": "/workspace/bob-eval/lanes/ibm-bob/baselines/aqua-signal",
+  "captured_at": "2026-09-26T00:01:19+00:00",
+  "files_touched": 1,
+  "lines_added": 291,
+  "lines_deleted": 0,
+  "files": [
+    {
+      "path": "tests/test_pipeline.py",
+      "added": 291,
+      "deleted": 0,
+      "status": "new"
+    }
+  ],
+  "test_files_touched": [
+    "tests/test_pipeline.py"
+  ],
+  "new_test_files": [
+    "tests/test_pipeline.py"
+  ],
+  "docs_changed": []
+}

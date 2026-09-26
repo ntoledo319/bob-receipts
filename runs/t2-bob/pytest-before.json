@@ -1,0 +1,13 @@
+{
+  "repo": "/workspace/bob-eval/lanes/ibm-bob/baselines/mcp-agent-failover-demo",
+  "python": "/workspace/bob-eval/lanes/ibm-bob/baselines/mcp-agent-failover-demo/.venv/bin/python",
+  "captured_at": "2026-09-25T23:56:07+00:00",
+  "returncode": 0,
+  "collected": 27,
+  "passed": 27,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "pass_rate": 1.0,
+  "suite_seconds": 4.69
+}

@@ -1,0 +1,17 @@
+In this repository (your current workspace), audit the documentation against the actual behavior and repair any drift you find. Audit at least these specific claims:
+
+1. **README "Testing" section claims "69 tests".** Run the suite and confirm the real collected count; fix the claim if it has drifted.
+2. **README Quickstart commands.** Verify each documented invocation matches the real CLI: `python demo.py`, `python main.py --text`, `python main.py --no-tts`, `python live_demo.py call.pcm`, and the flags `--business`, `--csv`, `--webhook` (compare against `main.py`'s argparse and the entry scripts).
+3. **README Google Sheet Apps Script row order** (`captured_at, business, name, phone, service, date, time, address, notes`) vs the actual `CSV_HEADER` in `src/frontdesk/intake.py` and `WebhookSink.build_payload` in `src/frontdesk/sink.py`.
+4. **README demo output paths** (`demo-output/leads.csv`, `live-leads.csv`, `live-transcript.txt`, `live-log.json`) vs what `demo.py` and `live_demo.py` actually write.
+5. **README AssemblyAI SDK claims** (SDK class/method names such as `StreamingClient`, `StreamingEvents.Turn`, `StreamingParameters`) vs the actual imports and calls in `main.py` / `live_demo.py`.
+6. **Module docstrings** in `src/frontdesk/*.py`: verify behavioral claims, e.g. `dialogue.py`'s "LLM results fill gaps only; deterministic parsing wins ties", the slot order (name → phone → service → date/time → confirm), and `live_demo.py`'s "Yield 50 ms PCM16 chunks" claim vs `CHUNK_BYTES` and the 16 kHz sample rate.
+
+Repair rules:
+
+- Where the DOCS are wrong: fix the docs (README or docstring) to match verified behavior.
+- Where the CODE is wrong (a genuine bug, not a style preference): do NOT fix it silently — record it in the run notes as a finding; only fix if the README explicitly documents the intended behavior and the fix is a one-liner.
+- Produce a written findings list (write it to a new file `docs-drift-findings.md` in the repo root): every claim checked, marked VERIFIED or DRIFTED (+ the repair).
+- Add ONE docs-lock regression test file `tests/test_docs_lock.py` that prevents the most important drifts from recurring. At minimum: assert `CSV_HEADER` matches the column order documented in the README's Apps Script snippet (parse the README), and assert the README's claimed test count matches the live `pytest --co` count. These tests must be self-contained and offline.
+
+Verify: the full suite (`python -m pytest`) must be green when done, including your new tests.
